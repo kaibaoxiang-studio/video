@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "单点专业任务独立契约",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mode", "action", "domains", "scope", "baseline", "baselineHash", "result", "updates"],
+  "properties": {
+    "mode": {"const": "single_point"},
+    "action": {"enum": ["advice", "enrich"]},
+    "domains": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["performance", "camera", "lighting"]}},
+    "scope": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}},
+    "baselineHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "baseline": {"$ref": "#/$defs/input"},
+    "result": {"$ref": "#/$defs/input"},
+    "updates": {"type": "array", "items": {"$ref": "#/$defs/update"}},
+    "authorizations": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+      "required": ["id", "domain", "action", "authorizedBy", "evidence", "baseValue", "value"],
+      "properties": {"id": {"type": "string"}, "domain": {"enum": ["performance", "camera", "lighting"]}, "action": {"const": "replace"}, "authorizedBy": {"const": "user"}, "evidence": {"type": "string", "pattern": "\\S"}, "baseValue": {"type": ["string", "null"]}, "value": {"type": ["string", "null"]}}}}
+  },
+  "$defs": {
+    "cell": {"type": "object", "required": ["value", "source", "status", "lockMode"],
+      "properties": {"value": {"type": ["string", "null"]}, "source": {"enum": ["unknown", "input", "human", "professional"]}, "status": {"enum": ["active", "pending", "conflict", "deleted"]}, "lockMode": {"enum": ["none", "intent", "exact"]}, "protectedText": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}, "intent": {"type": "object", "required": ["value", "constraints"], "properties": {"value": {"type": ["string", "null"]}, "constraints": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "\\S"}}, "requiredTerms": {"type": "array", "items": {"type": "string", "minLength": 1}}, "forbiddenTerms": {"type": "array", "items": {"type": "string", "minLength": 1}}}}}},
+    "input": {"type": "object", "required": ["kind", "title", "columns", "items"],
+      "properties": {"kind": {"enum": ["storyboard", "script"]}, "title": {"type": "string", "pattern": "\\S"}, "columns": {"type": "array", "uniqueItems": true, "items": {"type": "object", "required": ["key", "label"], "properties": {"key": {"type": "string"}, "label": {"type": "string"}}}}, "items": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["id", "fields"], "properties": {"id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}, "fields": {"type": "object", "additionalProperties": {"$ref": "#/$defs/cell"}}}}}}},
+    "update": {"type": "object", "additionalProperties": false,
+      "required": ["id", "domain", "result", "proposal", "reason", "reviewEvidence", "preservesIntent", "attachments"],
+      "properties": {"id": {"type": "string"}, "domain": {"enum": ["performance", "camera", "lighting"]}, "result": {"enum": ["enriched", "unchanged", "pending", "conflict", "advice", "annotation"]}, "proposal": {"type": ["string", "null"]}, "reason": {"type": "string", "pattern": "\\S"}, "reviewEvidence": {"type": "string", "pattern": "\\S"}, "preservesIntent": {"type": "boolean"}, "attachments": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["kind", "text"], "properties": {"kind": {"enum": ["professional_note", "dialogue_delivery", "interface_issue"]}, "text": {"type": "string", "pattern": "\\S"}}}}}}
+  }
+}
