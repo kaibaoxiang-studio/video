@@ -105,6 +105,98 @@
 - 图只提供空间关系与外观；参考图自身的拍摄机位、构图、光线与天气不继承为镜头方案，除非用户另行指定。
 - 用图时需要镜像或局部取用（例如只取地貌不取天气）的，在 `assets` 的 controls / doesNotControl 写明，Prompt 素材说明同步注明。
 
+## 空间锁（Spatial Anchors）
+
+**为什么需要空间锁**：每段是独立生成，用文字重写空间布局容易产生方位漂移。空间锁把场景的**固定物关系**和**基础轴线**锁定下来，同场景多段引用同一空间锁，确保一致性。
+
+**空间锁只锁固定项，不锁可变状态**：
+- **固定锚点**：建筑结构、门窗位置、家具、桌案、地形边界、基础轴线方向
+- **可变状态**：人物位置、朝向、姿态、门窗开关、道具位移、光源变化（开灯/天黑/火光）
+
+人物位置、主光源状态等可变内容不写入空间锁，而是在每个镜头或每段的 `startState` / `endState` 里记录。
+
+### 空间锁的建立
+
+在 `locks` 里增加 `spatialAnchors` 数组，每个场景建立一次：
+
+```json
+{
+  "locks": {
+    "model": {"value": "Seedance 2.5", "status": "confirmed"},
+    "aspectRatio": {"value": "9:16", "status": "confirmed"},
+    "style": {"value": "国内真人剧", "status": "confirmed"},
+    "assets": {"value": "人设图 3 张、场景图 2 张", "status": "confirmed"},
+    "spatialAnchors": [
+      {
+        "anchorId": "@space_living_room",
+        "location": "@loc_living_room",
+        "referenceImage": "assets/living_room_wide.jpg",
+        "fixedLayout": "沙发沿北墙、茶几在房间中央偏沙发一侧、窗户在东墙、门在西北角",
+        "baseAxis": "房间东西走向为主轴，沙发面朝东（朝窗户）",
+        "lightSources": "窗户（东墙，自然光）、顶灯（房间中央，暖白光）",
+        "establishedIn": "S01-01",
+        "status": "confirmed"
+      },
+      {
+        "anchorId": "@space_kitchen",
+        "location": "@loc_kitchen",
+        "referenceImage": null,
+        "fixedLayout": "灶台靠后墙、操作台在右侧、门口在左前方、冰箱在操作台尽头",
+        "baseAxis": "门口到灶台方向为主轴",
+        "lightSources": "顶部吸顶灯、灶台抽油烟机灯",
+        "establishedIn": "S02-01",
+        "status": "confirmed"
+      }
+    ]
+  }
+}
+```
+
+### 字段说明
+
+- `anchorId`：空间锚点标识符，格式 `@space_` + 场景简称，整集唯一
+- `location`：关联的场景资产锚点（`@loc_xxx`）
+- `referenceImage`：场景参考图路径，有图时必填，无图填 `null`
+- `fixedLayout`：固定物的世界关系（用东西南北、前后左右等世界坐标，不用"画面左/右"等镜头坐标）
+- `baseAxis`：基础观察轴方向，用于定义世界坐标系的参照
+- `lightSources`：场景中存在的真实光源列表（不含当前开关状态）
+- `establishedIn`：首次建立该空间的镜头 ID
+- `status`：`confirmed` / `pending`
+
+**注意**：`lightSources` 只列举物理光源的存在（窗户、顶灯、壁灯），不记录当前开关状态。"顶灯是否亮着"属于可变状态，记录在镜头的 `startState` 里。
+
+### 使用规则
+
+1. **首次出现某场景**：在该场景第一个镜头（或该场景第一段）建立空间锁，写入 `spatialAnchors`
+2. **后续同场景段**：Prompt 第二节"空间布局"简化为：
+   ```text
+   二、空间布局
+   沿用 @space_living_room（参考图：assets/living_room_wide.jpg）
+   本段特殊变化：门从关闭变为打开
+   ```
+3. **无特殊变化时**：只写"沿用 @space_xxx"即可，无需重复完整空间描述
+4. **跨场景**：新场景建立新的空间锁
+
+### 空间锁的更新
+
+- 门窗状态变化（开/关）、可移动家具位置改变、光源变化（开灯/天黑）：在当前段的"本段特殊变化"里说明，不修改空间锁本身
+- 场景布局本质改变（家具重新摆放、场景改建）：在 `spatialAnchors` 里新增一条，`anchorId` 加后缀（如 `@space_living_room_v2`）
+
+### 优先级
+
+空间锁与剧本/人工决定的优先级：
+
+1. **剧本明写的空间事实**：优先于空间锁和场景图
+2. **人工明确的调度/轴线决定**：优先于空间锁的默认轴线
+3. **空间锁的固定关系**：作为未明确部分的基准
+4. **场景参考图**：通过空间锁引用，权责由空间锁的 `fixedLayout` 界定
+
+### 冲突处理
+
+- 剧本与空间锁/场景图冲突：标 `pending`，列出两边说法，等用户裁决
+- 人工调度与空间锁冲突：保留人工决定，在该镜备注说明偏离了默认轴线
+- 场景图与文字描述冲突：以图为准（图的优先级高于 `fixedLayout` 文字）
+
 
 ## 人工导演字段：保护决定，不冻结整格
 
