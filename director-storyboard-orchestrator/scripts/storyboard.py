@@ -149,7 +149,7 @@ def print_segments(out, missing, stretched, problems):
         for p in problems:
             print('  - ' + p)
     else:
-        print('\n✓ 段长 4–30 秒、段内 ≤5 窗、段边界状态可交接。')
+        print('\n✓ 段长 4–30 秒、段内 ≤8 窗、段边界状态可交接。')
 
 
 def compile_ready(data):

@@ -10,7 +10,7 @@
 
 断段落点（与 06「聚合规则」一致）：
   语义边界——当前镜 inCut 为 start/hard/intent_hard：在当前镜之前断段。
-  容量超限——并入当前镜后段长 >30s 或窗数 >5：
+  容量超限——并入当前镜后段长 >30s 或窗数 >8：
     从当前镜起往回找最近的 breakable 镜头（当前镜自己标了也算），在它之前断段；
     该断点须让前段 ≥4s、后段（含当前镜）不超限，否则继续往前找；
     找不到合格断点时，在当前镜之前断段，新段标 fallbackBreak 供人工复核；
@@ -18,7 +18,7 @@
   breakable 只回溯到 N05 明确标出的镜头，不回溯到任意切点；continuous 镜头标了也不算。
 
 时长处理：
-  剪辑时长 < 3 秒的镜头，生成窗口按 3 秒生成，剪辑时裁回。
+  剪辑时长 < 1.5 秒的镜头，生成窗口按 1.5 秒生成，剪辑时裁回。
   生成时长 ≠ 剪辑时长是正常代价，不能靠并窗解决——并窗会抹掉硬切。
 
 本文件是被 storyboard.py 调用的模块，命令行入口统一用：
@@ -29,8 +29,8 @@ import re
 MIN_SEGMENT = 4.0
 MAX_SEGMENT = 30.0
 MANUAL_REVIEW_THRESHOLD = 24.0
-MIN_WINDOW = 3.0
-MAX_WINDOWS = 5
+MIN_WINDOW = 1.5
+MAX_WINDOWS = 8
 
 DUR_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*秒")
 
@@ -111,7 +111,7 @@ def _overflow(entries):
 def aggregate(shots):
     """按 06「聚合规则」把镜头聚合成生成段。
 
-    语义边界（start/hard/intent_hard）在当前镜之前断段。容量超限（>30 秒或 >5 窗）时，
+    语义边界（start/hard/intent_hard）在当前镜之前断段。容量超限（>30 秒或 >8 窗）时,
     从当前镜起往回找最近的 breakable 镜头（当前镜自己标了也算），在它之前断段；找不到合格的断点，
     才在当前镜之前断，并给新段标 fallbackBreak 供人工复核。
     """
