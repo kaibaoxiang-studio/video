@@ -20,6 +20,16 @@
       {"anchorId": "@space_living_room", "location": "@loc_living_room", "referenceImage": "assets/living_room.jpg", "fixedLayout": "沙发靠北墙、茶几在沙发前方、窗户在东墙、门在西北角", "baseAxis": "房间东西走向为主轴", "lightSources": "窗户（东墙，自然光）、顶灯（房间中央）", "establishedIn": "S01-01", "status": "confirmed"}
     ]
   },
+  "workflowState": {
+    "currentPhase": "N05",
+    "completedPhases": ["N01", "N02", "N03", "N04"],
+    "completedCheckpoints": ["N05-timing-loop"],
+    "checkpointResults": {
+      "N05-timing-loop": {"status": "passed", "timestamp": "2026-11-09T10:30:00", "notes": "所有镜头台词时长验证通过"}
+    },
+    "canProceedTo": "N06",
+    "lastUpdated": "2026-11-09T10:30:00"
+  },
   "shots": [{
     "shotId": "S01-01", "scene": "1-1", "inCut": "start", "viewMode": "objective",
     "fields": {
@@ -33,7 +43,24 @@
 ```
 
 - `locks` 四项（model、aspectRatio、style、assets）在 N01 合并成一个问题一次问清，之后不再问；model 锁死为 `Seedance 2.5`（confirmed，不询问），改画幅、风格或资产时更新这里即可。无资产也写明，不留空。`style` 三选一：海外真人剧 / 国内真人剧 / 国内动漫剧，涵盖原视觉基调、灯光效果与音频能力。`spatialAnchors` 在每个新场景首次出现时建立，后续同场景段引用，可选字段（无场景图项目可省略）。
+- **`workflowState`**（新增）：工作流状态机，跟踪当前阶段、已完成阶段、已完成检查点、检查点结果。每次对话开始时检查此字段，确保前置条件满足。
 - 字段 `fields` 必有 duration、dramaticFocus、performance、blocking、camera、dialogueSound、lighting、startState、endState；humanMark、notes 可选。
+
+**字段名与主表列的映射**（写回 JSON 时必须用左列的字段名，脚本按此校验）：
+
+| JSON 字段名 | 对应主表列 | 对应 N06 格式标准章节 |
+|---|---|---|
+| `duration` | 时长 | — |
+| `dramaticFocus` | 剧情动作/观察重点 | 四、时序动作与摄影 |
+| `performance` | 表演 | 五、表演任务（含五要素+微表情） |
+| `blocking` | 调度 | 三、空间布局（人物位置/朝向/移动） |
+| `camera` | 机位构图 | 四、时序动作与摄影（景别/焦距/运镜） |
+| `dialogueSound` | 对白/声音 | 八、音频要求 |
+| `lighting` | 灯光 | 七、布光 |
+| `startState` | 起始状态 | — |
+| `endState` | 结束状态 | — |
+
+`dramaticFocus` 不是 "dramatic_focus"，`dialogueSound` 不是 "dialogue_sound"——脚本区分大小写，写错字段名会被当作未知字段报错。
 - `source`：system / human / specialist / reviewer。`status` 省略即 active；pending、conflict 必须在 `note` 写原因；`deleted` 只用于镜头级 `"deleted": true`，保留行不恢复。
 - `lock`：省略即 none；intent 必须带 `intent`（人工确定了什么）；exact 为逐字保留。规则见 01。
 - 拆镜子镜带 `parentShotId`，各子镜起止状态独立写，不复制父镜。
@@ -44,13 +71,63 @@
 ## 2. 命令
 
 ```sh
+# 基础命令
 python3 scripts/storyboard.py check         分镜.json      # 结构 + 列出待定/冲突
 python3 scripts/storyboard.py aggregate     分镜.json      # 只看聚合结果
 python3 scripts/storyboard.py aggregate     分镜.json --write
 python3 scripts/storyboard.py compile-ready 分镜.json      # 编译前唯一闸门
 python3 scripts/storyboard.py assemble      分镜.json 整集Prompt.md
 python3 scripts/storyboard.py migrate       旧V3.json 新分镜.json           # 旧多版本文件转换
+
+# 工作流状态管理命令（新增）
+python3 scripts/storyboard.py workflow-status      分镜.json                    # 查看当前工作流状态
+python3 scripts/storyboard.py update-phase         分镜.json <phase>            # 进入某个阶段
+python3 scripts/storyboard.py complete-phase       分镜.json <phase>            # 标记阶段完成
+python3 scripts/storyboard.py record-checkpoint    分镜.json <checkpoint_id> <passed/failed> [notes]
+python3 scripts/storyboard.py check-phase          分镜.json <phase>            # 检查是否可以进入某个阶段
 ```
+
+**工作流状态管理使用场景**：
+
+1. **每次对话开始时**，先执行 `workflow-status` 查看当前状态：
+   ```sh
+   python3 scripts/storyboard.py workflow-status 分镜.json
+   ```
+   输出示例：
+   ```
+   当前阶段：N05
+   已完成阶段：N01, N02, N03, N04
+   已完成检查点：1 / 10
+   
+   当前阶段待完成检查点 (2):
+     - N05 时长回路 【阻塞】
+       逐镜计算台词实际时长，确认台词时长 ≤ 镜头时长 + 1秒容差
+     - N05.5 拆镜复查 【阻塞】
+       所有镜头通过 SPL-U01~U05 和 SPL-D04~D06
+   
+   ✗ 以下阻塞性检查点未通过：N05 时长回路、N05.5 拆镜复查
+   ```
+
+2. **完成阶段后**，标记阶段完成：
+   ```sh
+   python3 scripts/storyboard.py complete-phase 分镜.json N05
+   ```
+
+3. **通过检查点后**，记录检查点结果：
+   ```sh
+   python3 scripts/storyboard.py record-checkpoint 分镜.json N05-timing-loop passed "所有镜头台词时长验证通过"
+   ```
+
+4. **进入下一阶段前**，检查前置条件：
+   ```sh
+   python3 scripts/storyboard.py check-phase 分镜.json N06
+   ```
+   输出示例（未满足）：
+   ```
+   ✗ 进入 N06 的前置条件未满足：
+     - 检查点 N05 时长回路：逐镜计算台词实际时长，确认台词时长 ≤ 镜头时长 + 1秒容差
+     - 检查点 N05.5 拆镜复查：所有镜头通过 SPL-U01~U05 和 SPL-D04~D06
+   ```
 
 `aggregate --write` 重算 `generationSegments`：镜头组成没变的段保留原 title/prompt，变了的段 prompt 清空，只重写这些段。
 
@@ -83,11 +160,24 @@ python3 scripts/storyboard.py migrate       旧V3.json 新分镜.json           
 | `聚合：S02-01 起：段总长 32.0s > 30s` | 段太长且无法断开 | 15「标出可断点」，在静止节拍上补 `breakable` |
 | `聚合：S01-06 → S01-07：段边界缺少起止状态` | 段边界一侧起止状态为空 | 05「状态交接」 |
 | `聚合：S01-06 → S01-07：段边界首尾状态完全相同…` | 状态没随拆镜重新分配 | 15「人工拆镜的内容分配契约」 |
+| `聚合：正反打子镜起止状态过于相似` | 正反打/对话拆镜时，子镜状态描述停留在同一动作节点 | 见下方「正反打拆镜的状态区分」 |
 | `聚合：S01-06 已宣告「…完成」，下一段 S01-07 却从「准备…」重启` | 上段说已结束，下段又从头开始，动作倒退 | 改下段首镜起始状态，或用"继续/随即/紧接着"承接 |
 | `聚合：S01-03 起 3 镜共用同一起始状态…` | 相邻镜头起始状态复制粘贴 | 逐镜重写起始状态 |
 | `聚合：S01-05 不是末镜却宣告本集结束…` | 父镜结束状态被复制给了非末子镜 | 父镜结束状态只给最后一个子镜 |
 | `已存生成段与当前镜头不一致…` | 改了镜头没重聚合 | `aggregate --write`，重写被清空的段 Prompt |
 | `GEN03 缺段 Prompt` | 该段尚未写 Prompt | 按 06 写该段 |
+
+### 正反打拆镜的状态区分
+
+把一个双人对话镜头拆成正反打子镜时，相邻子镜的起止状态必须区分，不能停留在同一动作节点。常见错误是三镜都写「等待回应」或把父镜的状态文字直接复制给每个子镜。正确做法：
+
+| 子镜 | 起始状态 | 结束状态 |
+|-----|---------|---------|
+| A开口 | A看向B，准备说话 | A说完第一句，停顿等回应 |
+| B应答 | B听到A的问题，先抬眼 | B说完，嘴角落回，等下一句 |
+| A继续 | A维持着笑，听完B的话 | A手收回，转身离开 |
+
+区分原则：每一个子镜的起始状态描述的是「上一镜结束时留下了什么」，结束状态描述的是「这一镜完成后交给下一镜的是什么」。两者不应相同，也不应是同一动作节点的重复措辞。
 
 脚本只做文本层面的检查，不判断"上一镜在门口、下一镜在桌旁"这类语义断裂，这部分靠 08 的连续性质量门。`fallbackBreak` 与 ≥24 秒的段在 `aggregate` 输出里标 `★需人工复核`，不会让 `compile-ready` 失败，但编译前仍要在对话里说明。
 

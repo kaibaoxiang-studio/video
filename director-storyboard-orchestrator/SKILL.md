@@ -22,10 +22,22 @@ description: 将剧本与资产包制作成导演分镜脚本，对话式审阅�
 | 模式 | 触发目标 | 执行范围 |
 |---|---|---|
 | 完整流程 | 从剧本制作导演分镜脚本，或修订已有分镜 JSON 并出 Prompt | 下方 N01—N12 |
+| Workflow 并行模式 | 用户说”用 workflow”、”多 agent 并行”、”加速处理”，或镜头数 > 30 | 见 `references/19-workflow-mode.md` |
 | 单点会诊 | 只分析、检查或提出某个专业的建议 | 只给指定专业建议，原输入逐字保留 |
 | 单点强化 | 直接丰富指定专业；支持表演、摄影、灯光或用户指定组合 | 只处理授权范围，不强制拆镜、资产绑定或 Prompt |
 
-单点任务必读 `references/09-single-point-modes.md`，再按范围读取表演或摄影灯光对应章节。用户说“只做摄影”时，不附赠灯光、台词或表演改写；只允许简短指出跨专业接口问题。给已有分镜做综合丰富也可走单点组合，不因缺少本 Skill 的分镜 JSON 而拒绝。
+**Workflow 并行模式触发条件**（满足任一即可）：
+- 用户明确说”用 workflow”、”多 agent 并行”、”加速处理”、”缩短时间”
+- 完整流程镜头数超过 30 个（建议触发）
+- 用户明确说”不要 workflow”时不触发
+
+**Workflow 执行规则**（必读 `references/19-workflow-mode.md`）：
+- 采用混合模式：单 Agent 写骨架，Workflow 并行补专业细节
+- 每个 agent 只处理 2-3 个镜头，不超过 5 个
+- Schema 控制在 10 个字段以内，不嵌套复杂结构
+- 有 agent 失败时，自动用单 Agent 重跑失败部分
+
+单点任务必读 `references/09-single-point-modes.md`，再按范围读取表演或摄影灯光对应章节。用户说”只做摄影”时，不附赠灯光、台词或表演改写；只允许简短指出跨专业接口问题。给已有分镜做综合丰富也可走单点组合，不因缺少本 Skill 的分镜 JSON 而拒绝。
 
 完整流程中的专业丰富仍必须承接人工输入与锁定，不能通过选择单点模式绕过已存在的人工决定。单点结果只有在用户要求时才并回整集分镜。
 
@@ -33,30 +45,143 @@ description: 将剧本与资产包制作成导演分镜脚本，对话式审阅�
 
 因果诊断、目的性表演、动作状态链和可见摄影描述是按需使用的方法，不是新增阶段或统一风格。它们服从本轮授权、源稿事实与人工决定；不新增人工主表列，不要求安装其他 Skill。结构问题先作为建议，动作细化不能改胜负或状态结果，摄影风格只能在项目允许的范围内选择。规则细节分别放在下方对应 references，不默认加载全部方法库。
 
-## 完整流程工作流
+## 完整流程工作流（带状态机和前置条件）
 
 ```text
-N01 输入整理与事实锁定；用一个问题一次问齐画幅/风格/资产（模型锁死 Seedance 2.5 不问），有资产图先读图
+N01 输入整理与事实锁定
+    - 用一个问题一次问齐画幅/风格/资产（模型锁死 Seedance 2.5 不问）
+    - 有资产图先读图
+    - 完成后执行：python3 scripts/storyboard.py complete-phase 分镜.json N01
+
 N02 场次目标、主情绪和导演意图
+    【前置条件】✓ N01 已完成
+    - 完成后执行：python3 scripts/storyboard.py complete-phase 分镜.json N02
+
 N03 内部基础表演转译（不单独输出）
+    【前置条件】✓ N02 已完成
+
 N04 人物调度、空间轴线和观察落点（有场景图以图定方位）
+    【前置条件】✓ N03 已完成
+
 N05 拆镜、机位构图、时长与切点 inCut（按 `references/15-shot-splitting.md` 的 7 步执行）
-N05.5 拆镜复查（强制）：逐镜过 SPL-U01~U05 和 SPL-D04~D06，不通过回到 N03~N05 重拆
-N06 一次性写出完整分镜（结构 + 专业丰富一次到齐），内部落 JSON，对话里给人工交付 Markdown 版分镜脚本供审阅
+    【前置条件】✓ N04 已完成
+
+    ⚠️ 强制检查点 1：N05 时长回路（禁止跳过）
+       - 逐镜计算台词实际时长（按 TIM-02/03/04 估算）
+       - 确认所有镜头的"台词估算时长 ≤ 镜头分配时长 + 1秒容差"
+       - 时长不够必须回到 N03-N05 重拆，不得删减台词
+       - 详见 `references/15-shot-splitting.md` 第 5 步
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N05-timing-loop passed
+
+    ⚠️ 强制检查点 2：N05.5 拆镜复查（禁止跳过）
+       - 逐镜过 SPL-U01~U05（少拆检查：信息阶段、受话人任务、动作转折、反应可见性、表达竞争）
+       - 所有长台词（>15字）过 SPL-D04~D06（语义单元边界、问句+决定、话题转向）
+       - 不通过必须回到 N03-N05 重拆，直到通过为止
+       - 详见 `references/15-shot-splitting.md` 第 6 步
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N05.5-shot-review passed
+
+    完成 N05 后执行：python3 scripts/storyboard.py complete-phase 分镜.json N05
+
+N06 一次性写出完整分镜（结构 + 专业丰富一次到齐）
+    【前置条件】
+    - ✓ N05 已完成
+    - ✓ N05 时长回路已通过
+    - ✓ N05.5 拆镜复查已通过
+    
+    ⚠️ 强制检查点 3：N06 输出格式规范性（禁止跳过）
+       - 按 `references/18-n06-output-format-standard.md` 输出
+       - 表演任务五要素（潜台词/动机/目标/阻碍/表演方式）
+       - 微表情写成可拍细节，不是情绪词
+       - 布光逐镜结构化（【光源】→【动态变化】）
+       - 音频完整（不能只写"无音频生成"）
+       - 时序动作镜头 > 5秒时分段
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N06-format passed
+    
+    【镜头数 > 30 时启用 Workflow 并行模式】
+    - 详见 `references/19-workflow-mode.md`
+    - 采用混合模式：单 Agent 写骨架，Workflow 并行补专业细节
+    - 每个 agent 只处理 2-3 个镜头，Schema 控制在 10 字段以内
+    
+    内部落 JSON，对话里给人工交付 Markdown 版分镜脚本供审阅
+    完成后执行：python3 scripts/storyboard.py complete-phase 分镜.json N06
+
 N07 人工审阅与修订（对话式）
+    【前置条件】✓ N06 已完成
+
 N08 局部再丰富：只处理被修订或受牵连的镜头，原地改 JSON，追加 changelog
-N09 连续性与内容保真审查
-N10 模型执行审查与生成段聚合校验（storyboard.py aggregate --write）
-N11 编译各段 Prompt（compile-ready 通过后）
-N12 assemble 拼出整集 Prompt 交付
+    【前置条件】✓ N07 已完成
+    完成后执行：python3 scripts/storyboard.py complete-phase 分镜.json N08
+
+N09 七类质量门审查
+    【前置条件】✓ N08 已完成
+    
+    必须按顺序执行以下七类质量门，每类通过后记录检查点：
+    
+    1. 质量门1：内容保真
+       - 执行检查清单 QG-C01~C05
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N09-QG1-content passed
+    
+    2. 质量门2：镜头拆分合理性
+       - 执行检查清单 QG-S01~S04
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N09-QG2-splitting passed
+    
+    3. 质量门3：表演
+       - 执行检查清单 QG-P01~P06
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N09-QG3-performance passed
+    
+    4. 质量门4：摄影
+       - 执行检查清单 QG-M01~M06
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N09-QG4-camera passed
+    
+    5. 质量门5：灯光
+       - 执行检查清单 QG-L01~L06
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N09-QG5-lighting passed
+    
+    6. 质量门6：连续性
+       - 执行检查清单 QG-N01~N07
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N09-QG6-continuity passed
+    
+    7. 质量门7：专业字段完整性
+       - 执行检查清单 QG-F01~F05
+       - 通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N09-QG7-completeness passed
+    
+    完成 N09 后执行：python3 scripts/storyboard.py complete-phase 分镜.json N09
+
+N10 模型执行审查与生成段聚合校验
+    【前置条件】
+    - ✓ N09 已完成
+    - ✓ N09 七类质量门全部通过
+    
+    执行：python3 scripts/storyboard.py aggregate 分镜.json --write
+    通过后执行：python3 scripts/storyboard.py record-checkpoint 分镜.json N10-aggregate passed
+    完成后执行：python3 scripts/storyboard.py complete-phase 分镜.json N10
+
+N11 编译各段 Prompt
+    【前置条件】
+    - ✓ N10 已完成
+    - ✓ N10 聚合校验已通过
+    
+    执行：python3 scripts/storyboard.py compile-ready 分镜.json
+    通过后编写各段 Prompt
+    完成后执行：python3 scripts/storyboard.py complete-phase 分镜.json N11
+
+N12 拼出整集 Prompt 交付
+    【前置条件】✓ N11 已完成
+    
+    执行：python3 scripts/storyboard.py assemble 分镜.json 整集Prompt.md
 ```
 
-**N05.5 是新增的强制步骤**，不能跳过。它确保：
-- 所有镜头通过少拆复查（SPL-U01~U05）：信息阶段、受话人任务、动作转折、反应可见性、表达竞争
-- 所有长台词（>15字）通过长台词专项检查（SPL-D04~D06）：语义单元边界、问句+决定、话题转向
-- 每个不通过的镜头必须回到 N03~N05 重拆，直到通过为止
+**工作流状态管理**：
+- 每次对话开始时先执行：`python3 scripts/storyboard.py workflow-status 分镜.json`
+- 查看当前阶段、已完成检查点、待完成检查点
+- 检查是否可以进入某个阶段：`python3 scripts/storyboard.py check-phase 分镜.json N06`
+- 系统会自动拦截前置条件未满足的阶段
 
-N01—N05 是工作顺序，不是需要逐项打勾记录的关卡。N03 的表演转译直接体现在 N06 的字段里。**第一次给人的就是写满了的稿子**，人的角色是审阅与推翻，不是填空。
+**强制检查点不能跳过**。时长回路确保台词能装进镜头；拆镜复查确保所有镜头通过 SPL-U01~U05 和 SPL-D04~D06；N09 七类质量门确保七个专业维度全部达标。
+
+N01—N05 是工作顺序，但现在有状态机追踪。N03 的表演转译直接体现在 N06 的字段里。**第一次给人的就是写满了的稿子**，人的角色是审阅与推翻，不是填空。
+
+**重要**："一次性写出完整分镜"指的是在通过两个强制检查点后，一次性补全所有专业字段，不是跳过验证直接输出成品。
 
 **N06 输出规则**：JSON 是内部数据，不展示给人工。给人工看的是 Markdown 格式的分镜脚本，按镜头顺序，每个镜头包含：镜头ID、场次、时长、剧情动作/观察重点、表演（含微表情）、调度、机位构图、对白/声音、灯光、起始状态、结束状态。
 
@@ -127,14 +252,18 @@ N01—N05 是工作顺序，不是需要逐项打勾记录的关卡。N03 的表
 - `references/05-timing-continuity.md`：切点属性判定（inCut、viewMode、人物进出场）、时长估算（含对白语速 TIM-02~04）、状态交接。
 - `references/06-prompt-compiler.md`：生成段聚合、段 Prompt 结构、对话式修订和模型执行边界。
 - `references/07-sound-design.md`：对白人声处理、音效、环境声、配乐与声桥；完整流程在 N06 按需读取，单点表演只补充台词表达。
-- `references/08-review-and-rollback.md`：质量门、冲突和最小返工。
+- `references/08-review-and-rollback.md`：N09 七类质量门（内容保真、镜头拆分合理性、表演、摄影、灯光、连续性、专业字段完整性）、执行规则、冲突和最小返工。
 - `references/09-single-point-modes.md`：单点会诊、指定范围强化、直接输入与局部验收。
 - `references/10-action-choreography.md`：仅在涉及推拉、闪避、接触、夺物或武打等连续身体互动时读取。
-- `references/11-runtime-contracts.md`：分镜 JSON 格式、脚本命令、编译前闸门和单点契约。
+- `references/11-runtime-contracts.md`：分镜 JSON 格式（含 workflowState）、脚本命令（含工作流状态管理命令）、编译前闸门和单点契约。
 - `references/12-style-presets.md`：style 锁三档（海外真人剧 / 国内真人剧 / 国内动漫剧）的风格声明、视觉基调、灯光纪律与音频取向；选定 style 后在 N06 展开为整片基线。
 - `references/13-seedance-model-profile.md`：Seedance 2.5 模型档案（时长、画幅、素材上限与引用语法、音频能力、时间控制写法、已知限制）；所有"按已锁定模型档案"条款以此为准，按需读取。
 - `references/14-continuity-state.md`：连续性状态卡系统（CON-01/01A/01B）、空间与人物、数量与尺度锚点、轴线与机位、场景切换和插入镜头。
 - `references/15-shot-splitting.md`：N05 拆镜：原文标记与节拍、强制切镜、拆分候选、长台词切镜、时长回路、拆完复查（少拆/多拆/跳切）、breakable 与人工拆镜分配。
+- `references/16-quality-gate-checklist.md`：N09 质量门执行清单，包含每类质量门的编号化检查项（QG-C/S/P/M/L/N/F 系列）、通过/不通过标准、强制回退路径。
+- `references/17-workflow-state-guide.md`：工作流状态机使用指南，包含标准操作流程、完整流程示例、对话中的自动提醒、常见问题。
+- `references/18-n06-output-format-standard.md`：N06 阶段标准输出格式（强制检查点3）；定义表演任务五要素结构、微表情基准、逐镜布光结构化格式、音频完整性要求、时序动作分段标准；包含合格/不合格示例对比、格式验证清单、与 N09 质量门的关系。
+- `references/19-workflow-mode.md`：Workflow 多 Agent 并行模式；定义触发条件（镜头数 > 30 或用户明确要求）、混合模式（单 Agent 写骨架 + Workflow 并行补专业细节）、Schema 设计规则（每 agent 处理 2-3 个镜头，10 字段以内）、失败处理（自动重跑）、成本估算与使用场景；基于实际测试经验总结。
 
 ## 完整流程完成条件
 
@@ -148,23 +277,40 @@ N01—N05 是工作顺序，不是需要逐项打勾记录的关卡。N03 的表
 6. 未知模型能力不伪造为硬控制。
 7. 生成段聚合通过：每段 4–30 秒、段内 ≤8 窗、单窗 ≥1.5 秒。
 8. **所有镜头通过 N05.5 拆镜复查（SPL-U01~U05 和 SPL-D04~D06）**。
-9. **通过 N09 的七类质量门**（内容保真、镜头拆分合理性、表演、摄影与灯光、连续性、模型执行），每类质量门都有明确的"通过"结论。
+9. **通过 N09 的七类质量门**（内容保真、镜头拆分合理性、表演、摄影、灯光、连续性、专业字段完整性），每类质量门都有明确的"通过"结论。
 10. 每段的表演任务包含潜台词、动机、目标、阻碍、表演方式，且微表情写成可拍的可见细节。
 
-**第8、9条是新增的强制条件**，确保规则在执行和审查两端都被严格执行。
+**N09 质量门执行规则**：
+- 在 N07-N08 人工审阅修订完成后执行
+- 按顺序执行七类质量门，每类必须输出明确的"通过/不通过"结论
+- 任一类质量门不通过，必须按 `16-quality-gate-checklist.md` 的回退路径修正后重新检查
+- 在对话里输出每类质量门的复核结论与发现的问题
+- 七类质量门全部通过后，才可进入 N10 模型执行审查
+- 详细检查清单见 `references/16-quality-gate-checklist.md`
+
+**第8、9条是强制条件**，确保规则在执行中（N05.5 拆镜复查）和完成前（N09 质量门）都被严格执行。
 
 ## 校验与导出入口
 
 全程（含单点）只用 Python 标准库，不建虚拟环境、不装依赖：
 
 ```sh
+# 基础命令
 python3 scripts/storyboard.py check         分镜.json
 python3 scripts/storyboard.py aggregate     分镜.json --write
 python3 scripts/storyboard.py compile-ready 分镜.json
 python3 scripts/storyboard.py assemble      分镜.json 整集Prompt.md
+
+# 工作流状态管理命令
+python3 scripts/storyboard.py workflow-status      分镜.json
+python3 scripts/storyboard.py check-phase          分镜.json N06
+python3 scripts/storyboard.py complete-phase       分镜.json N05
+python3 scripts/storyboard.py record-checkpoint    分镜.json N05-timing-loop passed
 ```
 
-**`compile-ready` 是编译前唯一闸门**：结构、待定/冲突、锁定项、按当前镜头重聚合比对、段长与窗口、三类状态交接、每段 Prompt 非空，任一不过即停。用户说“出 Prompt”就是授权，不另写授权文件。脚本通过只代表可机械验证的部分没问题，不代表专业语义审核通过。
+**每次对话开始时必须先执行 `workflow-status`**，查看当前阶段和待完成检查点，确保不跳过强制检查点。
+
+**`compile-ready` 是编译前唯一闸门**：结构、待定/冲突、锁定项、按当前镜头重聚合比对、段长与窗口、三类状态交接、每段 Prompt 非空，任一不过即停。用户说”出 Prompt”就是授权，不另写授权文件。脚本通过只代表可机械验证的部分没问题，不代表专业语义审核通过。
 
 旧的 V0—V3 多版本 JSON 用 `storyboard.py migrate` 转成单文件。命令与 JSON 格式见 `references/11-runtime-contracts.md`。
 

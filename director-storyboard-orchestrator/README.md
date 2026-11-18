@@ -26,10 +26,12 @@
 完整流程：
 
 ```text
-剧本 + 资产包 → 导演分镜脚本（一次写满） → 对话审阅修订 → 整集 Seedance / 即梦视频 Prompt
+剧本 + 资产包 → 导演分镜脚本（先拆镜验证，再一次写满） → 对话审阅修订 → 整集 Seedance / 即梦视频 Prompt
 ```
 
 一集一份分镜 JSON，原地更新；没有 V0—V3 版本。
+
+**注意**："一次写满"指的是在通过 N05 时长回路和 N05.5 拆镜复查后，一次性补全所有专业字段，不是跳过验证直接输出成品。
 
 ## 它解决什么问题
 
@@ -99,6 +101,74 @@
 已删除（保留行，不自动恢复）
 ```
 
+## ⚠️ AI 执行者强制检查清单
+
+**如果你是 AI 正在执行本 Skill 的完整流程，必须在进入 N06（写满完整分镜）之前完成以下强制检查点：**
+
+### 强制检查点 1：N05 时长回路（必须执行）
+
+- [ ] 已按 `references/15-shot-splitting.md` 第 5 步执行时长回路
+- [ ] 已逐镜计算台词实际时长（按 `references/05-timing-continuity.md` 的 TIM-02/03 估算）
+- [ ] 所有镜头的"台词估算时长 ≤ 镜头分配时长 + 1秒容差"
+- [ ] 时长不够的镜头已回到 N03-N05 重新拆分，未删减任何原文台词
+
+**不通过此检查点，不得进入 N06。**
+
+### 强制检查点 2：N05.5 拆镜复查（必须执行）
+
+- [ ] 已按 `references/15-shot-splitting.md` 第 6 步执行拆镜复查
+- [ ] 所有镜头已通过少拆检查（SPL-U01~U05）
+- [ ] 所有长台词（>15字）已通过长台词专项检查（SPL-D04~D06）
+- [ ] 所有镜头已通过多拆检查（SPL-T01~T02）
+- [ ] 所有镜头已通过跳切检查（SPL-J01）
+- [ ] 不通过的镜头已回到 N03-N05 重新拆分
+
+**不通过此检查点，不得进入 N06。**
+
+### 通过检查点后才能执行 N06
+
+只有在上述两个强制检查点全部通过后，才能进入 N06 一次性写出完整分镜（补全所有专业字段：表演、调度、机位构图、对白声音、灯光、起止状态）。
+
+**【镜头数 > 30 时启用 Workflow 并行模式】**
+
+触发条件（满足任一即可）：
+- 用户明确说"用 workflow"、"多 agent 并行"、"加速处理"
+- 完整流程镜头数超过 30 个
+- 详见 `references/19-workflow-mode.md`
+
+执行方式（混合模式）：
+1. 第一步：单 Agent 快速写完所有节拍的骨架（剧情/台词/时长/起止状态）
+2. 第二步：Workflow 并行补充专业细节（每个 agent 处理 2-3 个镜头，只填表演/布光/音频）
+3. 脚本模板：`scripts/workflow_enrichment_template.js`
+
+关键约束（来自测试经验）：
+- 每个 agent 处理 2-3 个镜头，不超过 5 个
+- Schema 控制在 10 个字段以内，不嵌套复杂结构
+- 使用 `effort: 'low'` 避免超时
+- 有 agent 失败时，自动用单 Agent 重跑失败部分
+
+### 强制检查点 3：N06 输出格式规范性（必须执行）
+
+**N06 阶段必须按照标准化格式输出，确保最终 Prompt 完整可用。**
+
+- [ ] 已阅读 `references/18-n06-output-format-standard.md`
+- [ ] **表演任务**：每个有表演的镜头都有"潜台词→动机→目标→阻碍→表演方式"五要素结构
+- [ ] **微表情基准**：已声明每个主要角色的静息面部状态
+- [ ] **逐段微表情**：写成可拍细节（瞳孔、眼睑、眉、嘴、呼吸等），不是情绪词
+- [ ] **布光逐镜结构化**：每个镜头都有【光源】→【主光】→【辅光/轮廓光】→【背景】→【色温】→【光比】→【动态变化】
+- [ ] **音频完整**：每个镜头都有音频说明（台词表达/音效/环境声/配乐），不能只写"无音频生成"
+- [ ] **时序动作分段**：镜头时长 > 5秒时，按时间段（0-3秒、4-7秒...）分解动作
+
+**参考示例**：
+- ✅ 合格：`/Users/zhuchen/九州/九州年会/整集Prompt_观景舱段落5-7.md`
+- ❌ 不合格：`/Users/zhuchen/九州/九州年会/整集Prompt_舱外观景段.md`
+
+**不通过此检查点，不得进入 N07 人工审阅。**
+
+**人工审阅（N07）的角色**：人工审阅是在 AI 完成所有机械验证后，对专业质量、情感准确性、导演意图的审查，不是替 AI 做基础验证。
+
+---
+
 ## 典型使用方式
 
 ```text
@@ -128,7 +198,10 @@ director-storyboard-orchestrator/
 │   ├── 01-input-and-locks.md
 │   ├── 02-director-intent.md
 │   ├── 03-performance-blocking.md
-│   ├── 04-camera-lighting-dialogue.md
+│   ├── 04-camera-core.md
+│   ├── 04-camera-movement.md
+│   ├── 04-dialogue-expression.md
+│   ├── 04-lighting-design.md
 │   ├── 05-timing-continuity.md
 │   ├── 06-prompt-compiler.md
 │   ├── 07-sound-design.md
@@ -137,15 +210,23 @@ director-storyboard-orchestrator/
 │   ├── 10-action-choreography.md
 │   ├── 11-runtime-contracts.md
 │   ├── 12-style-presets.md
-│   └── 13-seedance-model-profile.md
+│   ├── 13-seedance-model-profile.md
+│   ├── 14-continuity-state.md
+│   ├── 15-shot-splitting.md
+│   ├── 16-quality-gate-checklist.md   N09 七类质量门执行清单（QG-C/S/P/M/L/N/F 系列）
+│   ├── 17-workflow-state-guide.md     工作流状态机使用指南
+│   ├── 18-n06-output-format-standard.md  N06 阶段标准输出格式（强制检查点3）
+│   └── 19-workflow-mode.md            Workflow 多 Agent 并行模式规则
 ├── schemas/
 │   └── single_point.schema.json
 └── scripts/
-    ├── storyboard.py                    完整流程：check / aggregate / compile-ready / assemble / migrate
+    ├── storyboard.py                    完整流程：check / aggregate / compile-ready / assemble / migrate / workflow-status
+    ├── workflow_state.py                工作流状态机实现
     ├── aggregate_generation_segments.py 生成段聚合与状态交接检查
     ├── validate_single_point.py         单点校验
     ├── mini_schema.py                   标准库实现的 JSON Schema 子集，供单点校验
     ├── snapshot.py                      单点原稿基线 hash
+    ├── workflow_enrichment_template.js  第二轮 Workflow 专业丰富脚本模板（用 args 传入 shots）
     └── requirements.txt                 空清单，仅作说明（无需安装依赖）
 ```
 
