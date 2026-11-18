@@ -1,25 +1,33 @@
-# video · 视频分镜
+# video · 导演分镜
 
-开宝箱工作室的视频分镜板块，与「剧本」和「ZiChan 影视资产」平行维护。
+当前收录[导演分镜脚本编排器](director-storyboard-orchestrator/README.md)，同步快照日期 **2026-11-18**，完整35个Skill、参考、Schema与脚本文件。本机Skill入口未单列version字段；仓库最新维护提交标记为v3.1，本次按日期快照打包。
 
-## 板块定位
+## 能做什么
 
-用于存放团队最新的视频分镜插件、维护源码、知识资料和使用说明。
+- 完整流程：剧本与资产包→导演分镜JSON→对话审阅修订→整集Seedance／即梦Prompt。
+- 单点会诊或强化：仅处理本次选中的表演、摄影、灯光等范围，保留原台词和未选内容。
+- Workflow方式：按Skill规则处理工作流状态、阶段前置条件与检查点，支持相关分镜任务组织。
 
-| 板块 | 维护范围 |
-| --- | --- |
-| [剧本 · script-plugins](https://github.com/kaibaoxiang-studio/script-plugins) | 剧本标准化、场记表与剧本资产表 |
-| [影视资产 · ZiChan](https://github.com/kaibaoxiang-studio/ZiChan) | 角色、场景与道具资产设计 |
-| video | 视频分镜相关能力、插件与知识资料 |
+一集一份分镜JSON，原地维护；不直接生图或生视频。调用入口`$director-storyboard-orchestrator`，完整授权、保留项和具体阶段以[Skill正文](director-storyboard-orchestrator/SKILL.md)为准。
 
-后续视频分镜工作可使用标准剧本、场记资料及已确认的角色、场景、道具资产；各板块独立维护版本和交付说明。
+## 安装
 
-## 当前状态
+将完整`director-storyboard-orchestrator`目录放入本机`~/.codex/skills/`；保留references、schemas和scripts，不只复制SKILL.md。[下载本次完整快照](https://github.com/kaibaoxiang-studio/video/releases/tag/director-storyboard-orchestrator-20261118)。
 
-**板块初始化，视频分镜插件与业务资料待上传。**
+## 流程
 
-具体功能、插件入口、输入输出、版本和测试结果，在实际内容上传后逐项登记。
+```mermaid
+flowchart LR
+    A[剧本与资产资料] --> B[导演意图与镜头设计]
+    B --> C[同一集分镜JSON]
+    C --> D[对话审阅或限定范围强化]
+    D --> C
+    C --> E[检查编译条件]
+    E --> F[整集视频Prompt]
+```
 
-## 内容组织
+## 本次核对范围
 
-每个视频分镜插件放在独立子目录，并附中文 README，说明功能、使用方法、交付文件及已验证范围。公共知识与示例按实际需要随插件收录。
+按本机完整文件同步，核对Skill元数据、引用、JSON、6个Python文件语法、工作流前置条件小样及ZIP逐文件内容。未调用付费模型或生成视频，不以机械检查证明导演质量或完整业务流程已通过。原有方法、阶段与检查规则原样保留。
+
+与[剧本插件](https://github.com/kaibaoxiang-studio/script-plugins)、[资产插件](https://github.com/kaibaoxiang-studio/ZiChan)分别维护；不自动替其他板块批准设计。仓库保留私有状态。
