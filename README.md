@@ -30,4 +30,4 @@ flowchart LR
 
 按本机完整文件同步，核对Skill元数据、引用、JSON、6个Python文件语法、工作流前置条件小样及ZIP逐文件内容。未调用付费模型或生成视频，不以机械检查证明导演质量或完整业务流程已通过。原有方法、阶段与检查规则原样保留。
 
-与[剧本插件](https://github.com/kaibaoxiang-studio/script-plugins)、[资产插件](https://github.com/kaibaoxiang-studio/ZiChan)分别维护；不自动替其他板块批准设计。仓库保留私有状态。
+与[剧本插件](https://github.com/kaibaoxiang-studio/script-plugins)、[资产插件](https://github.com/kaibaoxiang-studio/ZiChan)分别维护；不自动替其他板块批准设计。仓库现已公开，可直接查看和下载；编辑与上传仍需授权。
